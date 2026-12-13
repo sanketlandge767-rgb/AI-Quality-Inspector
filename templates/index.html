@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Quality Inspector</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<nav>
+  <h2>AI Quality Inspector</h2>
+  {% for ep, key, label in [('dashboard','dashboard','Dashboard'),('inspect_page','inspect','Inspect product'),('history','history','Inspection history'),('reports','reports','Reports'),('about','about','About project')] %}
+  <a href="{{ url_for(ep) }}" class="{{ 'on' if page==key }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+<main>
+{% if page=='dashboard' %}
+  <h1>Dashboard</h1>
+  <div class="stats">
+    <div class="card">Inspected<b>{{ total }}</b></div>
+    <div class="card">Accepted<b class="good">{{ total-bad }}</b></div>
+    <div class="card">Defective<b class="bad">{{ bad }}</b></div>
+    <div class="card">Defect rate<b>{{ '%.1f'|format(100*bad/total if total else 0) }}%</b></div>
+  </div>
+  <div class="grid">
+    <div class="card"><canvas id="pie" data-good="{{ total-bad }}" data-bad="{{ bad }}"></canvas></div>
+    <div class="card"><canvas id="bars" data-days='{{ days|tojson }}'></canvas></div>
+  </div>
+  <h3>Recent inspections</h3>
+{% elif page=='inspect' %}
+  <h1>Inspect product</h1>
+  {% if error %}<p class="card bad">{{ error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="card" id="form">
+    <input name="product" placeholder="Product name" maxlength="80">
+    <label id="drop">Drop an image here or click to browse (JPG, PNG, up to 8 MB)
+      <input type="file" name="image" id="file" accept=".jpg,.jpeg,.png" required></label>
+    <img id="preview" hidden alt="Selected image preview">
+    <button>Run inspection</button>
+    <div id="loading" hidden><i></i> Analysing surface…</div>
+  </form>
+{% elif page in ['history','reports'] %}
+  <h1>{{ 'Reports' if page=='reports' else 'Inspection history' }}</h1>
+  <form class="filters">
+    <input name="q" value="{{ q }}" placeholder="Search product name">
+    <select name="result"><option value="">All results</option>
+      {% for o in ['GOOD QUALITY','DEFECTIVE'] %}<option {{ 'selected' if o==result }}>{{ o }}</option>{% endfor %}</select>
+    <button>Filter</button>
+  </form>
+{% elif page=='report' %}
+  <h1>Inspection report #{{ r.id }}</h1>
+  <div class="grid">
+    <div class="card"><img src="{{ url_for('static', filename='uploads/'+r.filename) }}" alt="Inspected product with suspected regions boxed"></div>
+    <div class="card">
+      <h2 class="{{ 'bad' if r.result=='DEFECTIVE' else 'good' }}">{{ r.result }}</h2>
+      <p>Product: {{ r.product }}</p><p>Category: {{ r.category }}</p>
+      <p>Anomaly score: <strong>{{ r.score }}/100</strong> (defective at 50 or more)</p>
+      <progress max="100" value="{{ r.score }}"></progress>
+      <p>Score = anomalous area % × 250, capped at 100. Here {{ r.area }}% of the surface in {{ r.regions }} region(s). It is a rule-based measure, not a confidence or probability.</p>
+      <p>Inspected: {{ r.created }}</p>
+      <a class="btn" href="{{ url_for('pdf', item_id=r.id) }}">Download PDF</a>
+    </div>
+  </div>
+{% elif page=='about' %}
+  <h1>About the project</h1>
+  <div class="card"><p>A prototype for first-pass visual quality checks. OpenCV compares each pixel with its local background and boxes areas that differ sharply.</p>
+  <p>This is heuristic anomaly detection, not a trained CNN. It works best with a plain, matte, evenly lit product on a contrasting backdrop. Logos, holes, texture, glare and shadows can cause false alarms; faint dents and fine cracks can be missed.</p>
+  <p>Stack: Flask, OpenCV, NumPy, SQLite, Chart.js, ReportLab.</p></div>
+{% else %}
+  <h1>Page not found</h1><a class="btn" href="/">Go to dashboard</a>
+{% endif %}
+
+{% if page in ['dashboard','history','reports'] %}
+  <div class="card scroll"><table>
+    <tr><th>Product</th><th>Result</th><th>Score</th><th>Date</th><th></th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.product }}</td><td class="{{ 'bad' if r.result=='DEFECTIVE' else 'good' }}">{{ r.result }}</td><td>{{ r.score }}</td><td>{{ r.created }}</td>
+      <td><a href="{{ url_for('report', item_id=r.id) }}">View</a> <a href="{{ url_for('pdf', item_id=r.id) }}">PDF</a></td></tr>
+    {% else %}<tr><td colspan="5">No records. Run an inspection to add one.</td></tr>{% endfor %}
+  </table></div>
+{% endif %}
+</main>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
